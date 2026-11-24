@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nơi gửi phản ánh và báo cáo học đường</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="logo-area" onclick="showView('home-view')" title="Về trang chủ">
+        <span class="shield-icon">🛡️</span>
+        <h1>Nơi gửi phản ánh và báo cáo học đường</h1>
+      </div>
+      <p class="subtitle">Kênh kết nối trực tiếp, an toàn và bảo mật với Ban Giám Hiệu nhà trường</p>
+    </header>
+
+    <!-- VIEW 1: HOME (2 MAIN BUTTONS) -->
+    <main id="home-view" class="view active">
+      <div class="role-grid">
+        <button class="role-card student-card" onclick="showView('student-view')">
+          <span class="role-icon">🎒</span>
+          <h2>Học Sinh</h2>
+          <p>Gửi báo cáo bắt nạt, khiếu nại hoặc góp ý (có thể ẩn danh) và tra cứu phản hồi.</p>
+        </button>
+
+        <button class="role-card teacher-card" onclick="handleTeacherEntry()">
+          <span class="role-icon">🏫</span>
+          <h2>Giáo Viên</h2>
+          <p>Dành cho Ban Giám Hiệu / Quản trị viên đăng nhập để xem và xử lý phản ánh.</p>
+        </button>
+      </div>
+    </main>
+
+    <!-- VIEW 2: STUDENT PORTAL -->
+    <section id="student-view" class="view">
+      <div class="top-bar">
+        <button class="btn-back" onclick="showView('home-view')">← Quay lại</button>
+        <div class="tab-buttons">
+          <button id="tab-btn-submit" class="tab-btn active" onclick="switchStudentTab('submit')">Gửi phản ánh mới</button>
+          <button id="tab-btn-track" class="tab-btn" onclick="switchStudentTab('track')">Tra cứu phản hồi</button>
+        </div>
+      </div>
+
+      <!-- TAB A: SUBMISSION FORM -->
+      <div id="student-submit-tab" class="card">
+        <div class="privacy-banner">
+          <strong>🔒 Cam kết bảo mật:</strong> Mọi thông tin bạn gửi chỉ Ban Giám Hiệu mới có thể đọc. Bạn có thể <strong>để trống họ tên, lớp, số điện thoại</strong> nếu muốn giữ ẩn danh hoàn toàn.
+        </div>
+
+        <form id="report-form">
+          <div class="form-group">
+            <label for="category">Chủ đề phản ánh <span class="required">*</span></label>
+            <select id="category" required>
+              <option value="bully">🚨 Báo cáo bạo lực / Bắt nạt học đường</option>
+              <option value="complaint">📢 Khiếu nại / Phản ánh vấn đề</option>
+              <option value="suggestion">💡 Đề xuất / Góp ý cho nhà trường</option>
+              <option value="other">📝 Vấn đề khác</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="message">Nội dung chi tiết <span class="required">*</span></label>
+            <textarea id="message" rows="5" required placeholder="Hãy chia sẻ sự việc, thời gian, địa điểm hoặc điều bạn muốn nhà trường hỗ trợ..."></textarea>
+          </div>
+
+          <div class="optional-section">
+            <p class="optional-title">Thông tin liên hệ (Không bắt buộc - Bỏ trống nếu muốn ẩn danh)</p>
+            <div class="input-row">
+              <div class="form-group">
+                <label for="student-name">Họ và tên</label>
+                <input type="text" id="student-name" placeholder="Ví dụ: Nguyễn Văn A" />
+              </div>
+              <div class="form-group">
+                <label for="student-class">Lớp</label>
+                <input type="text" id="student-class" placeholder="Ví dụ: 10A1" />
+              </div>
+              <div class="form-group">
+                <label for="student-phone">Số điện thoại / Zalo</label>
+                <input type="tel" id="student-phone" placeholder="Ví dụ: 0912..." />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="submit-btn" class="btn-primary">Gửi phản ánh ngay</button>
+        </form>
+
+        <!-- SUCCESS RECEIPT BOX -->
+        <div id="receipt-box" class="receipt-box hidden">
+          <div class="success-icon">✅</div>
+          <h3>Đã gửi phản ánh thành công!</h3>
+          <p>Cảm ơn bạn đã lên tiếng. Nhà trường sẽ xem xét thông tin này sớm nhất.</p>
+          <div class="code-display">
+            <span>Mã tra cứu của bạn:</span>
+            <strong id="generated-code">HS-0000</strong>
+            <button type="button" class="btn-small" onclick="copyTrackingCode()">Sao chép</button>
+          </div>
+          <p class="code-hint">Hãy lưu lại mã này để kiểm tra câu trả lời của Ban Giám Hiệu (ngay cả khi bạn gửi ẩn danh).</p>
+          <button type="button" class="btn-secondary" onclick="resetStudentForm()">Gửi thêm phản ánh khác</button>
+        </div>
+      </div>
+
+      <!-- TAB B: TRACKING LOOKUP -->
+      <div id="student-track-tab" class="card hidden">
+        <h3>Tra cứu tiến độ & phản hồi từ nhà trường</h3>
+        <p class="hint-text">Nhập mã tra cứu (ví dụ: <strong>HS-4829</strong>) bạn nhận được sau khi gửi báo cáo.</p>
+        <div class="track-input-group">
+          <input type="text" id="track-code-input" placeholder="Nhập mã HS-XXXX..." maxlength="10" />
+          <button type="button" class="btn-primary" onclick="lookupReport()">Kiểm tra</button>
+        </div>
+        <div id="track-result" class="track-result hidden"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: TEACHER / ADMIN LOGIN -->
+    <section id="login-view" class="view">
+      <div class="top-bar">
+        <button class="btn-back" onclick="showView('home-view')">← Quay lại</button>
+      </div>
+      <div class="card login-card">
+        <h2>Đăng nhập Quản trị viên</h2>
+        <p class="hint-text">Chỉ tài khoản được nhà trường cấp quyền mới có thể xem danh sách phản ánh.</p>
+        <form id="login-form">
+          <div class="form-group">
+            <label for="admin-email">Email quản trị</label>
+            <input type="email" id="admin-email" required placeholder="hieutruong@school.edu.vn" />
+          </div>
+          <div class="form-group">
+            <label for="admin-password">Mật khẩu</label>
+            <input type="password" id="admin-password" required placeholder="••••••••" />
+          </div>
+          <p id="login-error" class="error-text hidden"></p>
+          <button type="submit" id="login-btn" class="btn-primary">Đăng nhập</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ADMIN DASHBOARD -->
+    <section id="admin-view" class="view">
+      <div class="admin-header">
+        <div>
+          <h2>Hộp thư tiếp nhận phản ánh</h2>
+          <span id="admin-user-label" class="admin-badge"></span>
+        </div>
+        <button class="btn-danger-outline" onclick="logoutAdmin()">Đăng xuất</button>
+      </div>
+
+      <!-- FILTERS -->
+      <div class="filter-bar card">
+        <div class="filter-group">
+          <label for="filter-status">Trạng thái:</label>
+          <select id="filter-status" onchange="renderAdminReports()">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="new">🆕 Mới tiếp nhận</option>
+            <option value="reviewing">⏳ Đang xử lý</option>
+            <option value="resolved">✅ Đã giải quyết</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filter-category">Chủ đề:</label>
+          <select id="filter-category" onchange="renderAdminReports()">
+            <option value="all">Tất cả chủ đề</option>
+            <option value="bully">🚨 Bạo lực / Bắt nạt</option>
+            <option value="complaint">📢 Khiếu nại / Phản ánh</option>
+            <option value="suggestion">💡 Đề xuất / Góp ý</option>
+            <option value="other">📝 Khác</option>
+          </select>
+        </div>
+        <div class="stats-pill" id="report-count">Đang tải...</div>
+      </div>
+
+      <!-- REPORTS LIST -->
+      <div id="reports-list" class="reports-list"></div>
+    </section>
+  </div>
+
+  <!-- Firebase Compat SDKs (Easy to use in plain HTML/JS without bundlers) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
