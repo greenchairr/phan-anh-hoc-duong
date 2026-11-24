@@ -83,8 +83,20 @@
               </div>
             </div>
           </div>
+          
+          <!-- MÃ XÁC NHẬN CHỐNG SPAM (CAPTCHA) -->
+          <div class="captcha-box">
+            <label for="captcha-input">
+              Xác nhận chống spam: <strong id="captcha-question">...</strong> <span class="required">*</span>
+            </label>
+            <div class="captcha-row">
+              <input type="number" id="captcha-input" required placeholder="Nhập kết quả phép tính..." />
+              <button type="button" class="btn-refresh-captcha" onclick="generateCaptcha()" title="Đổi câu hỏi khác">🔄</button>
+            </div>
+          </div>
 
           <button type="submit" id="submit-btn" class="btn-primary">Gửi phản ánh ngay</button>
+
         </form>
 
         <!-- SUCCESS RECEIPT BOX -->

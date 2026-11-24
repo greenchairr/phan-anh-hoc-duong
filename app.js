@@ -20,6 +20,21 @@ const db = firebase.firestore();
 // ==========================================
 let allReports = [];
 let unsubscribeReports = null;
+let expectedCaptchaAnswer = 0;
+
+function generateCaptcha() {
+  const num1 = Math.floor(Math.random() * 10) + 1; // 1 đến 10
+  const num2 = Math.floor(Math.random() * 10) + 1; // 1 đến 10
+  expectedCaptchaAnswer = num1 + num2;
+
+  const questionEl = document.getElementById("captcha-question");
+  const inputEl = document.getElementById("captcha-input");
+  if (questionEl) questionEl.textContent = `${num1} + ${num2} = ?`;
+  if (inputEl) inputEl.value = "";
+}
+
+// Tạo phép tính ngay khi tải trang
+document.addEventListener("DOMContentLoaded", generateCaptcha);
 
 const CATEGORY_MAP = {
   bully: { label: "🚨 Bạo lực / Bắt nạt", badge: "badge-bully" },
@@ -119,6 +134,12 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
     alert("Vui lòng nhập nội dung phản ánh.");
     return;
   }
+  const userCaptcha = parseInt(document.getElementById("captcha-input").value, 10);
+  if (userCaptcha !== expectedCaptchaAnswer) {
+    alert("Kết quả phép tính xác nhận chưa đúng. Vui lòng thử lại!");
+    generateCaptcha(); // Đổi phép tính mới nếu nhập sai
+    return;
+  }
 
   submitBtn.disabled = true;
   submitBtn.textContent = "Đang gửi...";
@@ -161,6 +182,7 @@ function copyTrackingCode() {
 
 function resetStudentForm() {
   document.getElementById("report-form").reset();
+  generateCaptcha();
   document.getElementById("receipt-box").classList.add("hidden");
   document.getElementById("report-form").classList.remove("hidden");
 }
