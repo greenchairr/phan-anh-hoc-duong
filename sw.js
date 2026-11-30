@@ -1,4 +1,4 @@
-const CACHE_NAME = 's-care-v3';
+const CACHE_NAME = 's-care-v1.6';
 const ASSETS = [
   './',
   './index.html',

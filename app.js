@@ -15,12 +15,10 @@ firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
 
-// Bật lưu đệm ngoại tuyến của Firestore (giảm tải đọc mạng)
 db.enablePersistence({ synchronizeTabs: true }).catch((err) => {
   console.warn("Firestore persistence info:", err.code);
 });
 
-// Đăng ký Service Worker cho PWA (iPhone & Android)
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch((err) => {
@@ -32,44 +30,40 @@ if ("serviceWorker" in navigator) {
 // ==========================================
 // 2. HẰNG SỐ, BỘ NHỚ LOCAL & ĐỒNG BỘ
 // ==========================================
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const SUBMIT_COOLDOWN_MS = 30 * 1000;
 const PAGE_SIZE = 15;
 const INITIAL_FETCH_LIMIT = 200;
-const LOCAL_CACHE_TTL_MS = 5 * 60 * 1000; // Lưu local 5 phút để hạn chế đồng bộ liên tục
+const LOCAL_CACHE_TTL_MS = 5 * 60 * 1000;
+const DELETE_DELAY_SECONDS = 3;
 
 const STORAGE_KEYS = {
-  DRAFT: "scare_form_draft_v3",
-  PENDING_QUEUE: "scare_pending_reports_v3",
-  ADMIN_CACHE: "scare_admin_reports_cache_v3",
-  ADMIN_CACHE_TIME: "scare_admin_cache_time_v3",
-  TRACK_CACHE: "scare_track_cache_v3",
+  DRAFT: "scare_form_draft_v6",
+  PENDING_QUEUE: "scare_pending_reports_v6",
+  ADMIN_CACHE: "scare_admin_reports_cache_v6",
+  ADMIN_CACHE_TIME: "scare_admin_cache_time_v6",
+  TRACK_CACHE: "scare_track_cache_v6",
   LAST_SUBMIT: "scare_last_submit"
 };
 
 let allReports = [];
 let currentFetchLimit = INITIAL_FETCH_LIMIT;
 let currentPage = 1;
+let activeDetailId = null;
+let pendingDeleteId = null;
 let expectedCaptchaAnswer = 0;
-let lastSyncTimeStr = "";
+let deleteDelayTimer = null;
 
 const CATEGORY_MAP = {
-  bully: "Bạo lực / Bắt nạt",
-  complaint: "Khiếu nại / Phản ánh",
-  suggestion: "Đề xuất / Góp ý",
-  other: "Vấn đề khác"
-};
-
-const SEVERITY_MAP = {
-  urgent: { label: "Khẩn cấp", badgeClass: "sev-badge-urgent", dotClass: "dot-urgent" },
-  medium: { label: "Cảnh báo", badgeClass: "sev-badge-medium", dotClass: "dot-medium" },
-  normal: { label: "Cơ bản", badgeClass: "sev-badge-normal", dotClass: "dot-normal" }
+  bully: { label: "Bạo lực / Bắt nạt", tagCls: "cat-bully" },
+  complaint: { label: "Khiếu nại / Phản ánh", tagCls: "cat-complaint" },
+  suggestion: { label: "Đề xuất / Góp ý", tagCls: "cat-suggestion" },
+  other: { label: "Vấn đề khác", tagCls: "cat-other" }
 };
 
 const STATUS_MAP = {
-  new: "Mới tiếp nhận",
-  reviewing: "Đang xử lý",
-  resolved: "Đã giải quyết"
+  new: { label: "Mới tiếp nhận", cls: "status-new" },
+  reviewing: { label: "Đang xử lý", cls: "status-reviewing" },
+  resolved: { label: "Đã giải quyết", cls: "status-resolved" }
 };
 
 function escapeHTML(str) {
@@ -91,7 +85,6 @@ function generateTrackingCode() {
   return code;
 }
 
-// Chuyển đổi timestamp sang số mili-giây để lưu được vào localStorage
 function toMillis(ts) {
   if (!ts) return Date.now();
   if (typeof ts === "number") return ts;
@@ -112,52 +105,38 @@ function formatTimestamp(ts) {
   });
 }
 
-// Phân cấp mặc định tự động dựa trên chủ đề học sinh chọn
 function inferSeverityFromCategory(category) {
   if (category === "bully") return "urgent";
   if (category === "complaint") return "medium";
   return "normal";
 }
 
-function resolveItemSeverity(item) {
-  if (item.severity && SEVERITY_MAP[item.severity]) return item.severity;
-  return inferSeverityFromCategory(item.category);
+function syncBodyModalLock() {
+  const detailOpen = !document.getElementById("detail-modal-backdrop").classList.contains("hidden");
+  const deleteOpen = !document.getElementById("delete-modal-backdrop").classList.contains("hidden");
+  document.body.classList.toggle("modal-open", detailOpen || deleteOpen);
 }
 
 // ==========================================
-// 3. TRẠNG THÁI ĐỒNG BỘ (CHẤM XANH LÁ / ĐỎ) & LOCAL QUEUE
+// 3. TRẠNG THÁI ĐỒNG BỘ (CHỈ 1 CHẤM XANH / ĐỎ) & LOCAL QUEUE
 // ==========================================
 function updateSyncIndicator(state = null) {
   const btn = document.getElementById("sync-status-btn");
   const dot = document.getElementById("sync-dot");
-  const label = document.getElementById("sync-label");
-  if (!btn || !dot || !label) return;
-
-  const isOnline = navigator.onLine;
-  const pendingList = getPendingQueue();
+  if (!btn || !dot) return;
 
   btn.classList.remove("is-syncing");
 
-  if (!isOnline) {
+  if (!navigator.onLine) {
     dot.className = "sync-dot dot-offline";
-    label.textContent = pendingList.length > 0
-      ? `Ngoại tuyến (${pendingList.length} chờ gửi)`
-      : "Ngoại tuyến";
-    return;
-  }
-
-  if (state === "syncing") {
-    btn.classList.add("is-syncing");
-    dot.className = "sync-dot dot-online";
-    label.textContent = "Đang đồng bộ...";
+    btn.title = "Ngoại tuyến - Dữ liệu lưu cục bộ, bấm để kiểm tra";
     return;
   }
 
   dot.className = "sync-dot dot-online";
-  if (pendingList.length > 0) {
-    label.textContent = `Chờ đồng bộ (${pendingList.length})`;
-  } else {
-    label.textContent = lastSyncTimeStr ? `Đã đồng bộ (${lastSyncTimeStr})` : "Đã đồng bộ";
+  btn.title = state === "syncing" ? "Đang đồng bộ..." : "Trực tuyến - Bấm để đồng bộ";
+  if (state === "syncing") {
+    btn.classList.add("is-syncing");
   }
 }
 
@@ -174,7 +153,7 @@ function savePendingQueue(queue) {
   const noteEl = document.getElementById("pending-queue-note");
   if (noteEl) {
     if (queue.length > 0) {
-      noteEl.textContent = `${queue.length} phản ánh lưu cục bộ chờ mạng`;
+      noteEl.textContent = `${queue.length} phản ánh chờ đồng bộ`;
       noteEl.classList.remove("hidden");
     } else {
       noteEl.classList.add("hidden");
@@ -183,7 +162,6 @@ function savePendingQueue(queue) {
   updateSyncIndicator();
 }
 
-// Đẩy các báo cáo lưu cục bộ khi có mạng trở lại
 async function flushPendingQueue() {
   if (!navigator.onLine) return 0;
   const queue = getPendingQueue();
@@ -216,19 +194,13 @@ async function flushPendingQueue() {
   }
 
   savePendingQueue(remaining);
-  if (syncedCount > 0) {
-    const now = new Date();
-    lastSyncTimeStr = now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-  }
   updateSyncIndicator();
   return syncedCount;
 }
 
-// Bấm nút đồng bộ trên thanh tiêu đề
 async function manualSyncData() {
   if (!navigator.onLine) {
     updateSyncIndicator();
-    alert("Thiết bị đang ngoại tuyến (Offline). Dữ liệu của bạn được lưu an toàn trên máy và sẽ tự động đồng bộ khi có mạng.");
     return;
   }
 
@@ -238,8 +210,6 @@ async function manualSyncData() {
     if (auth.currentUser) {
       await fetchReportsFromServer(true);
     }
-    const now = new Date();
-    lastSyncTimeStr = now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
   } finally {
     updateSyncIndicator();
   }
@@ -294,7 +264,7 @@ function restoreFormDraft() {
     if (draft.studentClass) document.getElementById("student-class").value = draft.studentClass;
     if (draft.studentPhone) document.getElementById("student-phone").value = draft.studentPhone;
   } catch {
-    // Bỏ qua nếu dữ liệu nháp lỗi
+    // Bỏ qua lỗi đọc nháp
   }
 }
 
@@ -309,6 +279,20 @@ document.addEventListener("DOMContentLoaded", () => {
   updateSyncIndicator();
   if (navigator.onLine) {
     flushPendingQueue();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const deleteOpen = !document.getElementById("delete-modal-backdrop").classList.contains("hidden");
+    if (deleteOpen) {
+      closeDeleteConfirmModal();
+      return;
+    }
+    const detailOpen = !document.getElementById("detail-modal-backdrop").classList.contains("hidden");
+    if (detailOpen) {
+      closeDetailModal();
+    }
   }
 });
 
@@ -402,7 +386,6 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
     createdAtMs: Date.now()
   };
 
-  // Nếu thiết bị đang ngoại tuyến -> lưu local queue và hiển thị biên nhận chờ đồng bộ
   if (!navigator.onLine) {
     const queue = getPendingQueue();
     queue.push(payload);
@@ -412,7 +395,7 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
 
     document.getElementById("report-form").classList.add("hidden");
     document.getElementById("receipt-title").textContent = "Đã lưu phản ánh trên thiết bị";
-    document.getElementById("receipt-desc").textContent = "Thiết bị đang ngoại tuyến (chấm đỏ). Hệ thống sẽ tự động gửi lên Ban Giám Hiệu ngay khi có mạng.";
+    document.getElementById("receipt-desc").textContent = "Thiết bị đang ngoại tuyến. Hệ thống sẽ tự động gửi khi có kết nối mạng.";
     document.getElementById("generated-code").textContent = trackingCode;
     document.getElementById("receipt-box").classList.remove("hidden");
     return;
@@ -439,9 +422,6 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
 
     localStorage.setItem(STORAGE_KEYS.LAST_SUBMIT, String(Date.now()));
     clearFormDraft();
-
-    const now = new Date();
-    lastSyncTimeStr = now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
     updateSyncIndicator();
 
     document.getElementById("report-form").classList.add("hidden");
@@ -450,7 +430,7 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
     document.getElementById("generated-code").textContent = trackingCode;
     document.getElementById("receipt-box").classList.remove("hidden");
   } catch (error) {
-    console.error("Lỗi khi gửi trực tiếp, chuyển sang lưu cục bộ:", error);
+    console.error("Lỗi khi gửi trực tiếp, lưu cục bộ:", error);
     const queue = getPendingQueue();
     queue.push(payload);
     savePendingQueue(queue);
@@ -458,7 +438,7 @@ document.getElementById("report-form").addEventListener("submit", async (e) => {
 
     document.getElementById("report-form").classList.add("hidden");
     document.getElementById("receipt-title").textContent = "Đã lưu phản ánh cục bộ";
-    document.getElementById("receipt-desc").textContent = "Kết nối máy chủ tạm gián đoạn. Phản ánh đã được lưu an toàn và sẽ tự đồng bộ khi ổn định.";
+    document.getElementById("receipt-desc").textContent = "Kết nối tạm gián đoạn. Phản ánh đã được lưu an toàn trên thiết bị.";
     document.getElementById("generated-code").textContent = trackingCode;
     document.getElementById("receipt-box").classList.remove("hidden");
   } finally {
@@ -488,9 +468,9 @@ function resetStudentForm() {
 
 function renderTrackResult(data, isCached = false) {
   const resultBox = document.getElementById("track-result");
-  const catLabel = CATEGORY_MAP[data.category] || CATEGORY_MAP.other;
-  const statusText = STATUS_MAP[data.status] || STATUS_MAP.new;
-  const cacheNote = isCached ? " (Đang xem bản lưu cục bộ)" : "";
+  const catInfo = CATEGORY_MAP[data.category] || CATEGORY_MAP.other;
+  const statusInfo = STATUS_MAP[data.status] || STATUS_MAP.new;
+  const cacheNote = isCached ? " (Bản lưu cục bộ)" : "";
 
   const replyHTML = data.adminReply
     ? `<div class="reply-callout">
@@ -501,8 +481,8 @@ function renderTrackResult(data, isCached = false) {
 
   resultBox.innerHTML = `
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-      <span class="cat-tag">${escapeHTML(catLabel)}</span>
-      <strong style="font-size:0.86rem;">Trạng thái: ${statusText}${cacheNote}</strong>
+      <span class="cat-tag ${catInfo.tagCls}">${escapeHTML(catInfo.label)}</span>
+      <strong style="font-size:0.86rem;">Trạng thái: ${statusInfo.label}${cacheNote}</strong>
     </div>
     <p style="font-size:0.82rem; color:#64748b; margin-bottom:8px;">Gửi lúc: ${formatTimestamp(data.createdAtMs || data.createdAt)}</p>
     <p style="background:#ffffff; padding:12px; border-radius:8px; border:1px solid #e2e8f0; white-space:pre-wrap;">${escapeHTML(data.message)}</p>
@@ -521,14 +501,12 @@ async function lookupReport() {
 
   resultBox.classList.remove("hidden");
 
-  // 1. Kiểm tra trong hàng đợi ngoại tuyến trên máy trước
   const pendingItem = getPendingQueue().find((q) => q.trackingCode === input);
   if (pendingItem) {
     renderTrackResult(pendingItem, true);
     return;
   }
 
-  // 2. Nếu ngoại tuyến, đọc từ bộ nhớ cache local
   let trackCache = {};
   try {
     trackCache = JSON.parse(localStorage.getItem(STORAGE_KEYS.TRACK_CACHE) || "{}");
@@ -579,7 +557,7 @@ async function lookupReport() {
 }
 
 // ==========================================
-// 7. ĐĂNG NHẬP & QUẢN TRỊ (LƯU CACHE LOCAL HẠN CHẾ ĐỒNG BỘ LIÊN TỤC)
+// 7. ĐĂNG NHẬP & QUẢN TRỊ
 // ==========================================
 document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -606,6 +584,8 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 });
 
 function logoutAdmin() {
+  closeDeleteConfirmModal();
+  closeDetailModal();
   auth.signOut();
 }
 
@@ -645,14 +625,11 @@ function readAdminReportsFromLocal() {
   }
 }
 
-// Ưu tiên đọc dữ liệu local nếu còn mới (< 5 phút) hoặc khi đang offline để tránh đồng bộ liên tục
 async function loadReportsSmart() {
   const cached = readAdminReportsFromLocal();
 
   if (cached && cached.reports) {
     allReports = cached.reports;
-    const d = new Date(cached.cachedAt);
-    lastSyncTimeStr = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
     updateSyncIndicator();
     renderAdminReports();
 
@@ -693,14 +670,11 @@ async function fetchReportsFromServer(forceNetwork = false) {
         studentPhone: d.studentPhone || "",
         status: d.status || "new",
         adminReply: d.adminReply || "",
-        createdAtMs: toMillis(d.createdAt),
-        resolvedAtMs: d.resolvedAt ? toMillis(d.resolvedAt) : null
+        createdAtMs: toMillis(d.createdAt)
       };
     });
 
     saveAdminReportsToLocal(allReports);
-    const now = new Date();
-    lastSyncTimeStr = now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
     updateSyncIndicator();
     renderAdminReports();
   } catch (error) {
@@ -729,28 +703,8 @@ function changePage(delta) {
   document.querySelector(".filter-bar").scrollIntoView({ behavior: "smooth" });
 }
 
-function getDeleteEligibility(item) {
-  if (item.status !== "resolved") {
-    return { canDelete: false, reason: "Chỉ xóa sau khi đã giải quyết" };
-  }
-
-  const baseMs = item.resolvedAtMs || item.createdAtMs;
-  if (!baseMs) {
-    return { canDelete: false, reason: "Chờ đủ 7 ngày sau hoàn tất" };
-  }
-
-  const elapsedMs = Date.now() - baseMs;
-  if (elapsedMs < SEVEN_DAYS_MS) {
-    const daysLeft = Math.ceil((SEVEN_DAYS_MS - elapsedMs) / (24 * 60 * 60 * 1000));
-    return { canDelete: false, reason: `Mở khóa xóa sau ${daysLeft} ngày` };
-  }
-
-  return { canDelete: true, reason: "" };
-}
-
 function renderAdminReports() {
   const statusFilter = document.getElementById("filter-status").value;
-  const severityFilter = document.getElementById("filter-severity").value;
   const categoryFilter = document.getElementById("filter-category").value;
   const timeFilter = document.getElementById("filter-time").value;
   const searchQuery = document.getElementById("search-query").value.trim().toLowerCase();
@@ -763,27 +717,19 @@ function renderAdminReports() {
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-
-  let urgentOpenTotal = 0;
-  allReports.forEach((item) => {
-    if (resolveItemSeverity(item) === "urgent" && item.status !== "resolved") {
-      urgentOpenTotal++;
-    }
-  });
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
   const filtered = allReports.filter((item) => {
     if (statusFilter === "active_only" && item.status === "resolved") return false;
     if (statusFilter !== "all" && statusFilter !== "active_only" && item.status !== statusFilter) return false;
 
-    const itemSev = resolveItemSeverity(item);
-    if (severityFilter !== "all" && itemSev !== severityFilter) return false;
-
     if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
 
     if (timeFilter !== "all" && item.createdAtMs) {
       if (timeFilter === "today" && item.createdAtMs < startOfToday) return false;
-      if (timeFilter === "7d" && now.getTime() - item.createdAtMs > SEVEN_DAYS_MS) return false;
-      if (timeFilter === "30d" && now.getTime() - item.createdAtMs > 30 * 24 * 60 * 60 * 1000) return false;
+      if (timeFilter === "7d" && now.getTime() - item.createdAtMs > sevenDaysMs) return false;
+      if (timeFilter === "30d" && now.getTime() - item.createdAtMs > thirtyDaysMs) return false;
     }
 
     if (searchQuery) {
@@ -801,10 +747,10 @@ function renderAdminReports() {
   const startIdx = (currentPage - 1) * PAGE_SIZE;
   const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
 
-  countEl.textContent = `Khớp bộ lọc: ${filtered.length} · Khẩn cấp chưa xong: ${urgentOpenTotal}`;
+  countEl.textContent = `Hiển thị ${filtered.length} phản ánh`;
   limitNoteEl.textContent = allReports.length >= currentFetchLimit
-    ? `Lưu local ${allReports.length} bản mới nhất`
-    : `Lưu local ${allReports.length} bản`;
+    ? `Local: ${allReports.length} bản mới nhất`
+    : `Local: ${allReports.length} bản`;
 
   if (allReports.length >= currentFetchLimit) {
     serverMoreWrap.classList.remove("hidden");
@@ -828,146 +774,193 @@ function renderAdminReports() {
 
   listEl.innerHTML = pageItems
     .map((item) => {
-      const catLabel = CATEGORY_MAP[item.category] || CATEGORY_MAP.other;
-      const itemSev = resolveItemSeverity(item);
-      const sevInfo = SEVERITY_MAP[itemSev];
+      const catInfo = CATEGORY_MAP[item.category] || CATEGORY_MAP.other;
+      const statusInfo = STATUS_MAP[item.status] || STATUS_MAP.new;
 
-      const hasIdentity = item.studentName || item.studentClass || item.studentPhone;
-      const identityText = hasIdentity
-        ? `<strong>${escapeHTML(item.studentName || "Không ghi tên")}</strong> · Lớp: <strong>${escapeHTML(item.studentClass || "Trống")}</strong> · SĐT: <strong>${escapeHTML(item.studentPhone || "Trống")}</strong>`
-        : `<strong>Học sinh ẩn danh</strong> (Không để lại thông tin liên hệ)`;
-
-      const deleteCheck = getDeleteEligibility(item);
-      const deleteControlHTML = deleteCheck.canDelete
-        ? `<button type="button" class="btn-delete" onclick="deleteReport('${escapeHTML(item.id)}')">Xóa vĩnh viễn</button>`
-        : `<span class="delete-locked">${escapeHTML(deleteCheck.reason)}</span>`;
+      const senderSummary = (item.studentName || item.studentClass)
+        ? `${escapeHTML(item.studentName || "Ẩn tên")} · Lớp ${escapeHTML(item.studentClass || "Trống")}`
+        : "Học sinh ẩn danh";
 
       return `
-        <div class="report-item sev-${escapeHTML(itemSev)}">
+        <article class="report-item" onclick="openDetailModal('${escapeHTML(item.id)}')">
           <div class="report-meta">
             <div class="badge-group">
-              <span class="sev-badge ${sevInfo.badgeClass}">
-                <span class="chip-dot ${sevInfo.dotClass}"></span>${sevInfo.label}
-              </span>
-              <span class="cat-tag">${escapeHTML(catLabel)}</span>
               <span class="report-code">${escapeHTML(item.id)}</span>
+              <span class="cat-tag ${catInfo.tagCls}">${escapeHTML(catInfo.label)}</span>
+              <span class="status-tag ${statusInfo.cls}">${statusInfo.label}</span>
             </div>
             <span style="color:#64748b;">${formatTimestamp(item.createdAtMs)}</span>
           </div>
-
-          <div class="student-info-bar">${identityText}</div>
-
-          <div class="report-body">${escapeHTML(item.message)}</div>
-
-          <div class="admin-actions">
-            <div class="action-row">
-              <div class="controls-left">
-                <select class="mini-select" aria-label="Trạng thái xử lý" onchange="updateReportStatus('${escapeHTML(item.id)}', this.value)">
-                  <option value="new" ${item.status === "new" ? "selected" : ""}>Mới tiếp nhận</option>
-                  <option value="reviewing" ${item.status === "reviewing" ? "selected" : ""}>Đang xử lý</option>
-                  <option value="resolved" ${item.status === "resolved" ? "selected" : ""}>Đã giải quyết</option>
-                </select>
-                <select class="mini-select" aria-label="Mức độ ưu tiên" onchange="updateReportSeverity('${escapeHTML(item.id)}', this.value)">
-                  <option value="urgent" ${itemSev === "urgent" ? "selected" : ""}>Mức: Khẩn cấp</option>
-                  <option value="medium" ${itemSev === "medium" ? "selected" : ""}>Mức: Cảnh báo</option>
-                  <option value="normal" ${itemSev === "normal" ? "selected" : ""}>Mức: Cơ bản</option>
-                </select>
-              </div>
-              ${deleteControlHTML}
-            </div>
-
-            <div class="reply-box">
-              <input type="text" id="reply-input-${escapeHTML(item.id)}" value="${escapeHTML(item.adminReply || "")}" placeholder="Nhập phản hồi cho mã ${escapeHTML(item.id)}..." />
-              <button type="button" class="btn-small" onclick="saveAdminReply('${escapeHTML(item.id)}')">Lưu</button>
-            </div>
-          </div>
-        </div>
+          <div class="report-summary-sub">${senderSummary}</div>
+          <p class="report-preview-body">${escapeHTML(item.message)}</p>
+        </article>
       `;
     })
     .join("");
 }
 
-async function updateReportStatus(reportId, newStatus) {
-  updateSyncIndicator("syncing");
-  try {
-    const updateData = { status: newStatus };
-    const resolvedAtMs = newStatus === "resolved" ? Date.now() : null;
-    updateData.resolvedAt = newStatus === "resolved" ? firebase.firestore.FieldValue.serverTimestamp() : null;
+// ==========================================
+// 8. POPUP CHI TIẾT & POPUP XÁC NHẬN XÓA (CÓ / KHÔNG, DELAY 3S)
+// ==========================================
+function openDetailModal(reportId) {
+  const item = allReports.find((r) => r.id === reportId);
+  if (!item) return;
 
-    await db.collection("reports").doc(reportId).update(updateData);
+  activeDetailId = reportId;
+  const catInfo = CATEGORY_MAP[item.category] || CATEGORY_MAP.other;
+  const statusInfo = STATUS_MAP[item.status] || STATUS_MAP.new;
 
-    // Cập nhật ngay bộ nhớ local để không phải đọc lại toàn bộ từ server
-    allReports = allReports.map((item) =>
-      item.id === reportId ? { ...item, status: newStatus, resolvedAtMs } : item
-    );
-    saveAdminReportsToLocal(allReports);
-    renderAdminReports();
-  } catch (error) {
-    console.error("Lỗi cập nhật trạng thái:", error);
-    alert("Không thể cập nhật trạng thái. Hãy kiểm tra kết nối mạng.");
-  } finally {
-    updateSyncIndicator();
+  document.getElementById("detail-code").textContent = item.id;
+  document.getElementById("detail-meta-line").innerHTML = `
+    <span class="cat-tag ${catInfo.tagCls}">${escapeHTML(catInfo.label)}</span>
+    <span class="status-tag ${statusInfo.cls}">${statusInfo.label}</span>
+    <span>${formatTimestamp(item.createdAtMs)}</span>
+  `;
+
+  const hasIdentity = item.studentName || item.studentClass || item.studentPhone;
+  document.getElementById("detail-student-box").innerHTML = hasIdentity
+    ? `<strong>${escapeHTML(item.studentName || "Không ghi tên")}</strong> · Lớp: <strong>${escapeHTML(item.studentClass || "Trống")}</strong> · SĐT: <strong>${escapeHTML(item.studentPhone || "Trống")}</strong>`
+    : `<strong>Học sinh ẩn danh</strong> (Không để lại thông tin liên hệ)`;
+
+  document.getElementById("detail-message-body").textContent = item.message;
+  document.getElementById("detail-status-select").value = item.status || "new";
+  document.getElementById("detail-reply-textarea").value = item.adminReply || "";
+
+  document.getElementById("detail-modal-backdrop").classList.remove("hidden");
+  syncBodyModalLock();
+}
+
+function closeDetailModal() {
+  closeDeleteConfirmModal();
+  activeDetailId = null;
+  document.getElementById("detail-modal-backdrop").classList.add("hidden");
+  syncBodyModalLock();
+}
+
+function handleDetailBackdropClick(event) {
+  if (event.target && event.target.id === "detail-modal-backdrop") {
+    closeDetailModal();
   }
 }
 
-async function updateReportSeverity(reportId, newSeverity) {
+async function saveDetailChanges() {
+  if (!activeDetailId) return;
+
+  const reportId = activeDetailId;
+  const newStatus = document.getElementById("detail-status-select").value;
+  const newReply = document.getElementById("detail-reply-textarea").value.trim();
+  const saveBtn = document.getElementById("btn-save-detail");
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = "Đang lưu...";
   updateSyncIndicator("syncing");
+
   try {
     await db.collection("reports").doc(reportId).update({
-      severity: newSeverity
+      status: newStatus,
+      adminReply: newReply
     });
 
     allReports = allReports.map((item) =>
-      item.id === reportId ? { ...item, severity: newSeverity } : item
+      item.id === reportId ? { ...item, status: newStatus, adminReply: newReply } : item
     );
     saveAdminReportsToLocal(allReports);
     renderAdminReports();
+    closeDetailModal();
   } catch (error) {
-    console.error("Lỗi cập nhật mức độ:", error);
-    alert("Không thể cập nhật mức độ ưu tiên.");
+    console.error("Lỗi lưu cập nhật:", error);
+    alert("Không thể lưu cập nhật. Hãy kiểm tra kết nối mạng.");
   } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = "Lưu cập nhật & phản hồi";
     updateSyncIndicator();
   }
 }
 
-async function saveAdminReply(reportId) {
-  const input = document.getElementById(`reply-input-${reportId}`);
-  const replyText = input.value.trim();
-
-  updateSyncIndicator("syncing");
-  try {
-    await db.collection("reports").doc(reportId).update({
-      adminReply: replyText
-    });
-
-    allReports = allReports.map((item) =>
-      item.id === reportId ? { ...item, adminReply: replyText } : item
-    );
-    saveAdminReportsToLocal(allReports);
-    alert("Đã lưu và đồng bộ phản hồi cho mã " + reportId);
-  } catch (error) {
-    console.error("Lỗi lưu phản hồi:", error);
-    alert("Không thể lưu phản hồi. Hãy kiểm tra kết nối mạng.");
-  } finally {
-    updateSyncIndicator();
+function clearDeleteDelayTimer() {
+  if (deleteDelayTimer) {
+    clearInterval(deleteDelayTimer);
+    deleteDelayTimer = null;
   }
 }
 
-async function deleteReport(reportId) {
-  const confirmed = confirm(`Xác nhận xóa vĩnh viễn phản ánh mã ${reportId}? Hành động này không thể hoàn tác.`);
-  if (!confirmed) return;
+function openDeleteConfirmModal() {
+  if (!activeDetailId) return;
 
+  clearDeleteDelayTimer();
+  pendingDeleteId = activeDetailId;
+
+  document.getElementById("delete-target-code").textContent = pendingDeleteId;
+  const yesBtn = document.getElementById("btn-confirm-delete-yes");
+  let secondsLeft = DELETE_DELAY_SECONDS;
+
+  yesBtn.disabled = true;
+  yesBtn.textContent = `Có (${secondsLeft}s)`;
+
+  document.getElementById("delete-modal-backdrop").classList.remove("hidden");
+  syncBodyModalLock();
+
+  deleteDelayTimer = setInterval(() => {
+    secondsLeft -= 1;
+    if (secondsLeft > 0) {
+      yesBtn.textContent = `Có (${secondsLeft}s)`;
+      return;
+    }
+
+    clearDeleteDelayTimer();
+    yesBtn.disabled = false;
+    yesBtn.textContent = "Có";
+  }, 1000);
+}
+
+function closeDeleteConfirmModal() {
+  clearDeleteDelayTimer();
+  pendingDeleteId = null;
+  const yesBtn = document.getElementById("btn-confirm-delete-yes");
+  if (yesBtn) {
+    yesBtn.disabled = true;
+    yesBtn.textContent = `Có (${DELETE_DELAY_SECONDS}s)`;
+  }
+  document.getElementById("delete-modal-backdrop").classList.add("hidden");
+  syncBodyModalLock();
+}
+
+function handleDeleteBackdropClick(event) {
+  if (event.target && event.target.id === "delete-modal-backdrop") {
+    closeDeleteConfirmModal();
+  }
+}
+
+async function confirmDeleteReport() {
+  const targetId = pendingDeleteId || activeDetailId;
+  if (!targetId) return;
+
+  const yesBtn = document.getElementById("btn-confirm-delete-yes");
+  const noBtn = document.getElementById("btn-cancel-delete");
+
+  yesBtn.disabled = true;
+  noBtn.disabled = true;
+  yesBtn.textContent = "Đang xóa...";
   updateSyncIndicator("syncing");
-  try {
-    await db.collection("reports").doc(reportId).delete();
 
-    allReports = allReports.filter((item) => item.id !== reportId);
+  try {
+    await db.collection("reports").doc(targetId).delete();
+    allReports = allReports.filter((item) => item.id !== targetId);
     saveAdminReportsToLocal(allReports);
+    closeDeleteConfirmModal();
+    closeDetailModal();
     renderAdminReports();
   } catch (error) {
     console.error("Lỗi khi xóa phản ánh:", error);
-    alert("Không thể xóa phản ánh này. Lưu ý: Chỉ xóa được sau 7 ngày kể từ lúc Đã giải quyết.");
+    const errCode = error && error.code ? ` [${error.code}]` : "";
+    const errMsg = error && error.message ? `
+${error.message}` : "";
+    alert(`Không thể xóa phản ánh${errCode}.${errMsg}`);
+    yesBtn.disabled = false;
+    noBtn.disabled = false;
+    yesBtn.textContent = "Có";
   } finally {
+    noBtn.disabled = false;
     updateSyncIndicator();
   }
 }

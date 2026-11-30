@@ -15,37 +15,34 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- HEADER -->
+    <!-- THANH TIÊU ĐỀ: LOGO + TÊN S-CARE + NÚT ĐỒNG BỘ 1 CHẤM MÀU -->
     <header class="app-header">
-      <div class="header-top-row">
+      <div class="header-bar">
         <div class="brand-bar" onclick="showView('home-view')" role="button" tabindex="0" aria-label="Về trang chủ S-CARE">
           <div class="brand-logo-frame">
             <img src="logo.jpg" alt="Logo S-CARE" class="brand-logo-img" />
           </div>
-          <div class="brand-text">
-            <span class="brand-name">S-CARE</span>
-            <span class="brand-tag">Bảo mật học đường</span>
-          </div>
+          <span class="brand-name">S-CARE</span>
         </div>
 
-        <!-- NÚT BÁO TRẠNG THÁI ĐỒNG BỘ DỮ LIỆU -->
-        <button type="button" id="sync-status-btn" class="sync-btn" onclick="manualSyncData()" title="Bấm để đồng bộ dữ liệu ngay" aria-label="Trạng thái đồng bộ dữ liệu">
+        <button type="button" id="sync-status-btn" class="sync-btn" onclick="manualSyncData()" title="Bấm để đồng bộ dữ liệu" aria-label="Đồng bộ dữ liệu">
           <span id="sync-dot" class="sync-dot dot-online"></span>
-          <span id="sync-label" class="sync-label">Đã đồng bộ</span>
-          <svg id="sync-icon" class="sync-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg id="sync-icon" class="sync-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="23 4 23 10 17 10"/>
             <polyline points="1 20 1 14 7 14"/>
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
           </svg>
         </button>
       </div>
-
-      <h1 class="main-headline">Nơi gửi phản ánh và báo cáo học đường</h1>
-      <p class="subtitle">Kênh kết nối trực tiếp, an toàn và bảo mật với Ban Giám Hiệu nhà trường</p>
     </header>
 
-    <!-- VIEW 1: HOME -->
+    <!-- VIEW 1: HOME (TIÊU ĐỀ & PHỤ ĐỀ CHỈ HIỆN Ở TRANG CHỦ) -->
     <main id="home-view" class="view active">
+      <section class="home-hero">
+        <h1 class="main-headline">Nơi gửi phản ánh và báo cáo học đường</h1>
+        <p class="subtitle">Kênh kết nối trực tiếp, an toàn và bảo mật với Ban Giám Hiệu nhà trường</p>
+      </section>
+
       <div class="role-grid">
         <button type="button" class="role-card" onclick="showView('student-view')">
           <div class="role-icon-box" aria-hidden="true">
@@ -238,9 +235,9 @@
         <button type="button" class="btn-outline" onclick="logoutAdmin()">Đăng xuất</button>
       </div>
 
-      <!-- FILTERS & SEARCH (Chỉ dùng Dropdown đồng bộ, không có nút viên thuốc) -->
+      <!-- FILTERS & SEARCH (Trạng thái, Chủ đề, Thời gian) -->
       <div class="filter-bar card">
-        <div class="search-row">
+        <div class="filter-top-layout">
           <div class="search-input-wrap">
             <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"/>
@@ -248,46 +245,37 @@
             </svg>
             <input type="search" id="search-query" placeholder="Tìm mã HS-XXXX, lớp, tên hoặc từ khóa..." oninput="onFilterChange()" />
           </div>
-        </div>
 
-        <div class="filter-grid">
-          <div class="filter-group">
-            <label for="filter-status">Trạng thái</label>
-            <select id="filter-status" onchange="onFilterChange()">
-              <option value="all">Tất cả trạng thái</option>
-              <option value="active_only">Chưa giải quyết (Mới + Đang xử lý)</option>
-              <option value="new">Mới tiếp nhận</option>
-              <option value="reviewing">Đang xử lý</option>
-              <option value="resolved">Đã giải quyết</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label for="filter-severity">Mức độ</label>
-            <select id="filter-severity" onchange="onFilterChange()">
-              <option value="all">Tất cả mức độ</option>
-              <option value="urgent">Khẩn cấp (Đỏ)</option>
-              <option value="medium">Cảnh báo (Vàng)</option>
-              <option value="normal">Cơ bản (Xanh lá)</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label for="filter-category">Chủ đề</label>
-            <select id="filter-category" onchange="onFilterChange()">
-              <option value="all">Tất cả chủ đề</option>
-              <option value="bully">Bạo lực / Bắt nạt</option>
-              <option value="complaint">Khiếu nại / Phản ánh</option>
-              <option value="suggestion">Đề xuất / Góp ý</option>
-              <option value="other">Vấn đề khác</option>
-            </select>
-          </div>
-          <div class="filter-group">
-            <label for="filter-time">Thời gian</label>
-            <select id="filter-time" onchange="onFilterChange()">
-              <option value="all">Tất cả thời gian</option>
-              <option value="today">Hôm nay</option>
-              <option value="7d">7 ngày gần đây</option>
-              <option value="30d">30 ngày gần đây</option>
-            </select>
+          <div class="filter-grid-3">
+            <div class="filter-group">
+              <label for="filter-status">Trạng thái</label>
+              <select id="filter-status" onchange="onFilterChange()">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active_only">Chưa giải quyết</option>
+                <option value="new">Mới tiếp nhận</option>
+                <option value="reviewing">Đang xử lý</option>
+                <option value="resolved">Đã giải quyết</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="filter-category">Chủ đề</label>
+              <select id="filter-category" onchange="onFilterChange()">
+                <option value="all">Tất cả chủ đề</option>
+                <option value="bully">Bạo lực / Bắt nạt</option>
+                <option value="complaint">Khiếu nại / Phản ánh</option>
+                <option value="suggestion">Đề xuất / Góp ý</option>
+                <option value="other">Vấn đề khác</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="filter-time">Thời gian</label>
+              <select id="filter-time" onchange="onFilterChange()">
+                <option value="all">Tất cả thời gian</option>
+                <option value="today">Hôm nay</option>
+                <option value="7d">7 ngày gần đây</option>
+                <option value="30d">30 ngày gần đây</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -297,21 +285,79 @@
         </div>
       </div>
 
-      <!-- REPORTS LIST -->
+      <!-- DANH SÁCH PHẢN ÁNH -->
       <div id="reports-list" class="reports-list"></div>
 
-      <!-- PAGINATION CONTROLS -->
       <div id="pagination-bar" class="pagination-bar hidden">
         <button type="button" id="btn-prev-page" class="btn-outline" onclick="changePage(-1)">Trang trước</button>
         <span id="page-indicator" class="page-indicator">Trang 1 / 1</span>
         <button type="button" id="btn-next-page" class="btn-outline" onclick="changePage(1)">Trang sau</button>
       </div>
 
-      <!-- LOAD MORE FROM SERVER IF > BATCH LIMIT -->
       <div id="server-more-wrap" class="server-more-wrap hidden">
         <button type="button" id="btn-load-more-db" class="btn-secondary" onclick="loadMoreFromServer()">Tải thêm dữ liệu cũ hơn từ máy chủ</button>
       </div>
     </section>
+  </div>
+
+  <!-- POPUP 1: CHI TIẾT & XỬ LÝ PHẢN ÁNH (LÀM MỜ HẬU CẢNH 1 LẦN) -->
+  <div id="detail-modal-backdrop" class="modal-backdrop hidden" onclick="handleDetailBackdropClick(event)" aria-hidden="true">
+    <div id="detail-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-code">
+      <div class="modal-header">
+        <div>
+          <span class="modal-eyebrow">Chi tiết phản ánh</span>
+          <h3 id="detail-code">HS-0000</h3>
+        </div>
+        <button type="button" class="btn-modal-close" onclick="closeDetailModal()" aria-label="Đóng popup chi tiết">✕</button>
+      </div>
+
+      <div id="detail-meta-line" class="detail-meta-line"></div>
+      <div id="detail-student-box" class="student-info-bar"></div>
+
+      <div class="detail-message-block">
+        <span class="detail-label">Nội dung phản ánh</span>
+        <div id="detail-message-body" class="detail-message-box"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="detail-status-select">Trạng thái xử lý</label>
+        <select id="detail-status-select">
+          <option value="new">Mới tiếp nhận</option>
+          <option value="reviewing">Đang xử lý</option>
+          <option value="resolved">Đã giải quyết</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="detail-reply-textarea">Nội dung phản hồi cho học sinh</label>
+        <textarea id="detail-reply-textarea" rows="5" placeholder="Nhập lời nhắn phản hồi, hướng xử lý hoặc hẹn gặp trao đổi..."></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" id="btn-save-detail" class="btn-primary" onclick="saveDetailChanges()">Lưu cập nhật & phản hồi</button>
+        <button type="button" id="btn-open-delete-modal" class="btn-delete-trigger" onclick="openDeleteConfirmModal()">Xóa phản ánh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- POPUP 2: XÁC NHẬN XÓA (NỀN TRONG SUỐT ĐỂ KHÔNG LÀM MỜ LẦN 2, CÓ / KHÔNG, DELAY 3S) -->
+  <div id="delete-modal-backdrop" class="modal-backdrop modal-backdrop-top hidden" onclick="handleDeleteBackdropClick(event)" aria-hidden="true">
+    <div id="delete-confirm-modal" class="modal-dialog confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+      <div class="modal-header">
+        <div>
+          <span class="modal-eyebrow confirm-eyebrow">Xác nhận xóa</span>
+          <h3 id="delete-modal-title">Xóa phản ánh <span id="delete-target-code">HS-0000</span>?</h3>
+        </div>
+        <button type="button" class="btn-modal-close" onclick="closeDeleteConfirmModal()" aria-label="Đóng hộp xác nhận xóa">✕</button>
+      </div>
+
+      <p class="confirm-desc">Hành động này sẽ xóa vĩnh viễn phản ánh khỏi hệ thống. Bạn có chắc muốn xóa không?</p>
+
+      <div class="confirm-btn-row">
+        <button type="button" id="btn-cancel-delete" class="btn-outline confirm-btn" onclick="closeDeleteConfirmModal()">Không</button>
+        <button type="button" id="btn-confirm-delete-yes" class="btn-confirm-yes confirm-btn" onclick="confirmDeleteReport()">Có (3s)</button>
+      </div>
+    </div>
   </div>
 
   <!-- Firebase Compat SDKs -->

@@ -1,16 +1,14 @@
-S-CARE (v3) - Nơi gửi phản ánh và báo cáo học đường
+S-CARE (v6) - Nơi gửi phản ánh và báo cáo học đường
 ====================================================
 
-1. THAY ĐỔI LOGO BẰNG FILE .JPG BẤT KỲ:
-   - Chép đè file ảnh của bạn vào thư mục dự án và đặt tên là: logo.jpg
-   - Khung .brand-logo-frame sẽ tự động bo góc mượt mà và cân đối tỷ lệ cho mọi ảnh .jpg.
+TỔNG KẾT CÁC THAY ĐỔI CHÍNH (v4 -> v6):
+1. Thanh tiêu đề gọn: Gồm logo (160x160 tự động bo viền) + tên S-CARE + nút đồng bộ chỉ 1 chấm màu (xanh lá online / đỏ offline).
+2. Tiêu đề & phụ đề chỉ hiện ở trang chủ: Vào mục Học Sinh / Giáo Viên thì tự ẩn đi.
+3. Giao diện PC / Laptop & Mobile: Mở rộng khung lên 1040px trên màn hình rộng, dàn 3 bộ lọc ngang cân đối (Trạng thái, Chủ đề, Thời gian - bỏ Mức độ trùng lặp).
+4. Thẻ phản ánh gọn & nổi chủ đề: Bỏ viền màu bên trái thẻ, bỏ nút/textbox/dropdown ngoài thẻ; phân màu rõ ở nhãn Chủ đề (Bạo lực đỏ, Khiếu nại cam, Góp ý xanh lá, Khác xám).
+5. Popup chi tiết nổi: Nhấn vào phản ánh mở ngay popup giữa màn hình (làm mờ hậu cảnh đúng 1 lần), có dropdown Trạng thái xử lý và ô nhập phản hồi lớn.
+6. Popup xác nhận xóa (Có / Không) + chờ 3 giây: Mở hộp xác nhận Có/Không, nút "Có" mở sau 3s, giữ rule Firestore cho phép xóa khi đã đăng nhập và báo rõ mã lỗi nếu có sự cố từ máy chủ/rule.
 
-2. CẤU HÌNH FIREBASE:
-   - Mở file app.js và thay thế object firebaseConfig ở đầu file bằng cấu hình từ Firebase Console của bạn.
-   - Copy nội dung file firestore.rules dán vào mục Firestore Database -> Rules trên Firebase Console và nhấn Publish.
-
-3. CÁC CẢI TIẾN UX & ĐỒNG BỘ TRONG BẢN v3:
-   - Giản lược biểu mẫu Học sinh: chỉ cần chọn Chủ đề phản ánh (hệ thống tự động phân cấp mức độ Khẩn cấp / Cảnh báo / Cơ bản phía sau để Giáo viên tiếp nhận).
-   - Nút báo trạng thái đồng bộ ở góc trên bên phải: chấm xanh lá khi trực tuyến/đã đồng bộ, chấm đỏ khi ngoại tuyến (Offline); bấm vào nút để chủ động đồng bộ dữ liệu ngay.
-   - Chế độ lưu dữ liệu local thông minh: tự động lưu nháp và hàng đợi gửi ngoại tuyến cho Học sinh; lưu bộ nhớ đệm 5 phút cho Giáo viên để tránh đọc dữ liệu liên tục từ Firestore.
-   - Loại bỏ các nút lọc hình viên thuốc dư thừa, giữ lại cụm bộ lọc dropdown và ô tìm kiếm đồng bộ, gọn gàng trên điện thoại.
+CẤU HÌNH FIREBASE:
+- Điền firebaseConfig vào đầu file app.js.
+- Dán nội dung firestore.rules vào Firestore Database -> Rules trên Firebase Console và nhấn Publish.
